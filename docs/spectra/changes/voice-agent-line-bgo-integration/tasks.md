@@ -1,0 +1,47 @@
+<!--
+Each task states the behavior/contract delivered and its verification target.
+-->
+
+## 1. Plugin scaffold and per-site settings
+
+- [x] 1.1 Create the `voice-hub` plugin bootstrap (main plugin file, `composer.json`, PSR-4 autoloader, `includes/` structure) so the plugin activates cleanly in WordPress with no other plugin installed. Verified by: activating `voice-hub` alone on a clean WordPress install produces no PHP errors/warnings in the debug log. Implements design decision "voice-hub is a new, independent plugin consumed by hook".
+- [x] 1.2 Implement a settings service (mirroring Line Hub's `class-settings-service.php` pattern) that stores `XAI_API_KEY` and a voice-session usage cap as a WordPress option, scoped per site. Verified by: a unit test that sets and reads the option round-trip without touching the WordPress runtime beyond the options API. Implements design decision "Per-site XAI_API_KEY stored as a WordPress option, not a constant".
+
+## 2. xAI session token endpoint and usage cap
+
+- [x] 2.1 Implement a REST route `POST /wp-json/voice-hub/v1/session` that exchanges the site's stored `XAI_API_KEY` for a short-lived xAI Realtime client secret and returns `{ clientSecret, expiresAt }`, never including the underlying `XAI_API_KEY` in the response. Verified by: a test with a mocked xAI HTTP response asserting the response body/headers never contain the configured `XAI_API_KEY` value. Satisfies requirement "Voice session establishes a short-lived xAI credential per request".
+- [x] 2.2 Implement usage-cap enforcement in the session endpoint: increment a per-site counter on each issued token and reject new token requests once the configured cap is reached for the current period, returning a distinguishable usage-cap error. Verified by: a test that issues tokens up to the cap, then asserts the next request fails with the usage-cap error and no xAI call is made. Satisfies requirement "Per-site usage cap on voice sessions".
+- [x] 2.3 Handle xAI token-exchange failure (network error or invalid key) by returning an error response distinct from the usage-cap error. Verified by: a test with a mocked failed xAI HTTP call asserting the endpoint returns an error response and does not return a client secret.
+
+## 3. LIFF page: photo capture and disclosure
+
+- [ ] 3.1 Build the voice product listing LIFF page shell (HTML/JS served by `voice-hub`) with a photo capture/picker control that uploads the selected image as a WordPress media attachment and writes `pending_product_image`, `pending_product_type`, `pending_product_timestamp` user meta using the same keys BuyGo+1's `class-line-product-creator.php` reads. Verified by: a manual check that after selecting a photo, `get_user_meta($user_id, 'pending_product_image', true)` returns the uploaded attachment ID. Satisfies requirement "Photo capture inside the LIFF page"; implements design decision "Photo capture reuses the pending_product_image user-meta convention".
+- [ ] 3.2 Block the microphone control until a photo has been staged, showing a prompt to add a photo first. Verified by: a manual check that tapping the microphone control with no photo selected shows the prompt and does not open a WebSocket connection. Satisfies scenario "Voice session cannot start without a photo" under requirement "Photo capture inside the LIFF page".
+- [ ] 3.3 Display the third-party voice processing disclosure before the microphone control becomes usable, on first page load in a session. Verified by: a manual check that the disclosure is visible and the microphone control is disabled/hidden until it has been shown. Satisfies requirement "Third-party voice processing disclosure".
+
+## 4. Voice client and normalization [after: 2.1]
+
+- [ ] 4.1 Port the xAI Grok Voice Realtime WebSocket client (session open/close, reconnect, tool-call handling) from `bni-ai-saas/src/voice/voice-agent-client.ts` into vanilla JS for the `voice-hub` LIFF page, fetching its session token from the endpoint built in task 2.1. Verified by: a manual real-device test inside the LINE app confirming the WebSocket connects, receives `session.updated`, and a spoken utterance triggers a tool-call event. Implements design decision "voice-hub is a new, independent plugin consumed by hook" (client-side half) and the Risks entry on TS-to-PHP/JS porting.
+- [ ] 4.2 Define the xAI tool-call schema (instructions + tool definition) for capturing product name, price, and quantity, targeting a simple (non-variation) product only. Verified by: a manual test where speaking a complete product description produces a tool-call with `name`, `price`, and `quantity` arguments. Satisfies requirement "MVP scope excludes multi-variation products" (schema does not offer a variation-capture path).
+- [x] 4.3 Implement normalization of the tool-call arguments into BuyGo+1's `ProductDataParser::parse()` output shape for `type: 'simple'` (`name`, `price`, `original_price` defaulting to `null`, `quantity`, `type`). Verified by: a unit test using the example in the spec (`{ name: "藍色小提袋", price: 300, quantity: 10 }` → `{ name: "藍色小提袋", price: 300, original_price: null, quantity: 10, type: "simple" }`). Satisfies requirement "Voice output normalized to BuyGo+1's existing simple-product shape"; implements design decision "Voice output is normalized to ProductDataParser's existing shape".
+
+## 5. Confirmation screen and product creation [after: 3.1] [after: 4.3]
+
+- [ ] 5.1 Render a text preview of the normalized name, price, and quantity after voice parsing completes, with inline fields the user can edit before confirming. Verified by: a manual test where editing a field before tapping "Confirm" results in the edited value, not the originally parsed value, being used. Satisfies scenarios "User edits a misheard value before confirming" under requirement "Text confirmation required before product creation".
+- [ ] 5.2 Wire the "Confirm" action to call `\BuyGoPlus\Services\FluentCartService::create_product($product_data, $image_ids)` with the normalized data merged with `image_attachment_id`, `user_id`, and `line_uid`, matching `class-line-product-creator.php`'s existing call convention; wire "Cancel"/page close to create nothing and clear no state beyond the existing `pending_product_*` timeout. Verified by: a manual end-to-end test confirming a product is created in FluentCart with the confirmed name/price/quantity/photo, and that canceling creates no product. Satisfies requirement "Text confirmation required before product creation"; implements design decision "Text confirmation is mandatory before product creation".
+  - Code note (2026-09-14): success path now calls `voice_hub/notify/line_success` so Line Hub can send the same BGo Flex confirmation (Push when no reply_token). Automated coverage added; real-device LINE chat delivery still requires the manual E2E below — do not check this box until that passes.
+- [x] 5.3 Surface `create_product()` failures (`WP_Error`) to the user in the format `❌ 商品建立失敗：<message>`, as a LINE reply when a reply context is available, otherwise inline on the LIFF page. Verified by: a test that simulates `create_product()` returning a `WP_Error` and asserts the resulting message text and delivery channel. Satisfies requirement "Product creation failure is surfaced to the user".
+
+## 6. Hook API for consumers [after: 5.2]
+
+- [x] 6.1 Fire `voice_hub/product/submitted` (product_id, user_id, line_uid) after successful product creation and `voice_hub/product/failed` (error, user_id, line_uid) on failure, so Line Hub or any other plugin can react without instantiating `voice-hub` classes directly. Verified by: a test asserting both actions fire with the documented arguments on the success and failure paths respectively.
+
+## 7. Line Hub integration [after: 3.1]
+
+- [ ] 7.1 Add a LIFF entry point in Line Hub's `includes/liff/` that surfaces and loads the `voice-hub` voice product listing page for an authenticated LINE user, without instantiating any `voice-hub` internal class directly. Verified by: a manual test that a logged-in LINE user reaches the voice product listing page through Line Hub's LIFF flow.
+
+## 8. External dependency verification and end-to-end acceptance
+
+- [x] 8.1 Confirm `\BuyGoPlus\Services\FluentCartService::create_product()` and `\BuyGoPlus\Services\ProductDataParser::parse()`'s current public signatures and output shape (read-only check against `buygo-plus-one`, not `buygo-plus-one-sp-redesign`) match what tasks 4.3 and 5.2 assume, before those tasks are considered done. Verified by: a content review citing the exact method signatures read from `buygo-plus-one/includes/services/class-fluentcart-service.php` and `class-product-data-parser.php`.
+- [ ] 8.2 Run a full manual end-to-end test on a real device inside the LINE app: open the LIFF page, capture a photo, speak a complete simple-product description, confirm, and verify the product exists in BuyGo+1/FluentCart with the spoken name/price/quantity. Verified by: recording the device test result (pass/fail plus the created product ID) in this change's notes before archiving.
+- [x] 8.3 Run `spectra validate voice-agent-line-bgo-integration` and confirm every scenario in `specs/voice-product-listing/spec.md` is represented by at least one completed automated test or the task 8.2 manual step. Verified by: `spectra validate` output showing no missing-coverage findings for this change.

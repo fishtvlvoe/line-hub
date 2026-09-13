@@ -45,6 +45,10 @@ final class Plugin {
         $routes = new PluginRoutes();
         $routes->register();
 
+        // Voice Hub LIFF entry + success Flex notify (hook-only; no VoiceHub class instantiation)
+        Liff\VoiceProductEntry::register();
+        Liff\VoiceProductConfirmation::register();
+
         // REST API
         add_action('rest_api_init', [$this, 'register_rest_routes'], 10);
 

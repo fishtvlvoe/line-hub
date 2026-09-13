@@ -1,0 +1,85 @@
+.voice-hub-liff {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #f6f7f9;
+  color: #1a1a1a;
+}
+
+.vh-page {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.vh-title {
+  font-size: 1.25rem;
+  margin: 0 0 8px;
+}
+
+.vh-hint,
+.vh-status,
+.vh-prompt {
+  font-size: 0.9rem;
+  color: #555;
+}
+
+.vh-disclosure {
+  background: #fff8e6;
+  border: 1px solid #f0d58c;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.vh-photo,
+.vh-mic,
+.vh-confirm {
+  background: #fff;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.vh-photo-preview img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.vh-btn {
+  display: inline-block;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: #06c755;
+  color: #fff;
+  font-weight: 600;
+}
+
+.vh-btn:disabled {
+  opacity: 0.45;
+}
+
+.vh-btn-secondary {
+  background: #888;
+}
+
+.vh-confirm label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.vh-confirm input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 8px;
+}
+
+.vh-error {
+  color: #c0392b;
+}
+
+.vh-success {
+  color: #1e7a3a;
+}
