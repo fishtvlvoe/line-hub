@@ -57,13 +57,18 @@ if (!function_exists('delete_transient')) {
     }
 }
 
-// Hooks（no-op）
+// Hooks（可控：測試中可讀 $GLOBALS['mock_actions'] 確認觸發過哪些 action）
 if (!function_exists('do_action')) {
-    function do_action($tag, ...$args) {}
+    function do_action($tag, ...$args) {
+        $GLOBALS['mock_actions'][] = ['tag' => $tag, 'args' => $args];
+    }
 }
 
 if (!function_exists('apply_filters')) {
     function apply_filters($tag, $value, ...$args) {
+        if (array_key_exists($tag, $GLOBALS['mock_filter_returns'] ?? [])) {
+            return $GLOBALS['mock_filter_returns'][$tag];
+        }
         return $value;
     }
 }
@@ -94,6 +99,29 @@ if (!function_exists('wp_create_nonce')) {
     }
 }
 
+// Hooks 存在性 / 導向 / 中止（可控：測試中可預設 $GLOBALS['mock_has_action']）
+if (!function_exists('has_action')) {
+    function has_action($tag, $function_to_check = false) {
+        return $GLOBALS['mock_has_action'][$tag] ?? false;
+    }
+}
+
+if (!function_exists('wp_safe_redirect')) {
+    function wp_safe_redirect($location, $status = 302) {
+        $GLOBALS['mock_redirects'][] = $location;
+        return true;
+    }
+}
+
+class LineHubTestWpDieException extends \RuntimeException {
+}
+
+if (!function_exists('wp_die')) {
+    function wp_die($message = '', $title = '', $args = []) {
+        throw new LineHubTestWpDieException(is_string($message) ? $message : 'wp_die');
+    }
+}
+
 // Error 檢查
 if (!function_exists('is_wp_error')) {
     function is_wp_error($thing) {
@@ -111,6 +139,12 @@ if (!function_exists('__')) {
 if (!function_exists('_e')) {
     function _e($text, $domain = 'default') {
         echo $text;
+    }
+}
+
+if (!function_exists('esc_html__')) {
+    function esc_html__($text, $domain = 'default') {
+        return $text;
     }
 }
 
@@ -306,3 +340,4 @@ require_once LINE_HUB_PATH . 'includes/services/class-user-profile-manager.php';
 require_once LINE_HUB_PATH . 'includes/services/class-user-service.php';
 require_once LINE_HUB_PATH . 'includes/messaging/class-messaging-service.php';
 require_once LINE_HUB_PATH . 'includes/services/class-integration-hooks.php';
+require_once LINE_HUB_PATH . 'includes/liff/class-voice-product-entry.php';

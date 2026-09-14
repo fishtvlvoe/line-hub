@@ -20,9 +20,6 @@ class VoiceProductEntry {
         add_action('init', [self::class, 'register_routes'], 16);
         add_action('parse_request', [self::class, 'intercept'], 1);
         add_action('template_redirect', [self::class, 'handle'], 10);
-
-        // Optional login URL for consumers (e.g. voice-hub redirect when logged out).
-        add_filter('line_hub/liff/login_url', [self::class, 'filter_login_url'], 10, 1);
     }
 
     public static function register_routes(): void {
@@ -35,13 +32,6 @@ class VoiceProductEntry {
 
     public static function entry_url(): string {
         return home_url('/line-hub/liff/voice-product/');
-    }
-
-    public static function filter_login_url($url) {
-        if (!empty($url)) {
-            return $url;
-        }
-        return home_url('/line-hub/liff/?redirect=' . rawurlencode(self::entry_url()));
     }
 
     public static function intercept(\WP $wp): void {
@@ -64,14 +54,20 @@ class VoiceProductEntry {
 
     /**
      * Prefer voice-hub's render action; fall back to redirecting to its page URL filter.
+     *
+     * Login/auth is entirely voice-hub's own concern now — do NOT redirect
+     * unauthenticated users to Line Hub's shared login LIFF here. That
+     * redirect used to run inside the same LINE in-app browser session the
+     * user opened via voice-hub's own LIFF app (2008791173-UOZHSLxN), and
+     * switching to a different LIFF ID (the shared login LIFF) mid-session
+     * is rejected by the LIFF SDK as "Invalid LIFF ID" — a LINE platform
+     * limitation, not a bug in the redirect target itself. voice-hub's
+     * `render()` (wired to voice_hub/liff/render below) already handles
+     * both the unauthenticated and the authenticated-but-unbound cases via
+     * its own bridge page (liff.init()+liff.login() with its own LIFF ID),
+     * so it's safe — and correct — to dispatch to it unconditionally.
      */
     private static function dispatch(): void {
-        if (!is_user_logged_in()) {
-            $login = home_url('/line-hub/liff/?redirect=' . rawurlencode(self::entry_url()));
-            wp_safe_redirect($login);
-            exit;
-        }
-
         // voice-hub registers: add_action('voice_hub/liff/render', ...)
         if (has_action('voice_hub/liff/render')) {
             do_action('voice_hub/liff/render');
