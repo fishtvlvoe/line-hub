@@ -15,6 +15,7 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 define('ABSPATH', dirname(__DIR__) . '/');
 define('LINE_HUB_PATH', dirname(__DIR__) . '/');
+define('LINE_HUB_URL', 'https://one.buygo.me/wp-content/plugins/line-hub/');
 define('LINE_HUB_VERSION', '1.0.0-test');
 define('NONCE_KEY', 'test-nonce-key-for-encryption-32chars!!');
 define('HOUR_IN_SECONDS', 3600);
@@ -76,6 +77,20 @@ if (!function_exists('add_action')) {
 if (!function_exists('add_filter')) {
     function add_filter($tag, $function_to_add, $priority = 10, $accepted_args = 1) {
         return true;
+    }
+}
+
+// URL / Nonce（可控：測試中可預設 $GLOBALS['mock_home_url_base']）
+if (!function_exists('home_url')) {
+    function home_url($path = '') {
+        $base = $GLOBALS['mock_home_url_base'] ?? 'https://example.test';
+        return rtrim($base, '/') . '/' . ltrim((string) $path, '/');
+    }
+}
+
+if (!function_exists('wp_create_nonce')) {
+    function wp_create_nonce($action = -1) {
+        return 'test-nonce-' . md5((string) $action);
     }
 }
 
@@ -290,3 +305,4 @@ require_once LINE_HUB_PATH . 'includes/services/class-settings-service.php';
 require_once LINE_HUB_PATH . 'includes/services/class-user-profile-manager.php';
 require_once LINE_HUB_PATH . 'includes/services/class-user-service.php';
 require_once LINE_HUB_PATH . 'includes/messaging/class-messaging-service.php';
+require_once LINE_HUB_PATH . 'includes/services/class-integration-hooks.php';

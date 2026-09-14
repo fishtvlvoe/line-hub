@@ -84,6 +84,13 @@ if (!function_exists('add_filter')) {
     }
 }
 
+if (!function_exists('home_url')) {
+    function home_url($path = '') {
+        $base = $GLOBALS['mock_home_url_base'] ?? 'https://example.test';
+        return rtrim($base, '/') . '/' . ltrim((string) $path, '/');
+    }
+}
+
 if (!function_exists('is_wp_error')) {
     function is_wp_error($thing) {
         return $thing instanceof WP_Error;

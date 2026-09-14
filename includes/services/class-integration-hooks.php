@@ -18,6 +18,12 @@
  *   $is_linked = apply_filters('line_hub/user/is_linked', false, $user_id)
  *   $line_uid  = apply_filters('line_hub/user/get_line_uid', '', $user_id)
  *
+ * 讓其他外掛自己的 LIFF app 完成登入後，把 LINE access token 交回
+ * LineHub 既有的驗證/建帳/綁定流程（不需重寫、不需直接 new LineHub 類別）：
+ *   $endpoint = apply_filters('line_hub/liff/verify_endpoint', '')  // POST 目標網址
+ *   $nonce    = apply_filters('line_hub/liff/verify_nonce', '')     // 對應的 _wpnonce
+ *   $sdk_url  = apply_filters('line_hub/liff/sdk_url', '')          // 本地 LIFF SDK 檔案網址
+ *
  * @package LineHub\Services
  */
 
@@ -43,6 +49,11 @@ class IntegrationHooks {
         // 查詢類 filters
         add_filter('line_hub/user/is_linked',    [self::class, 'filter_is_linked'],    10, 2);
         add_filter('line_hub/user/get_line_uid', [self::class, 'filter_get_line_uid'], 10, 2);
+
+        // LIFF 登入橋接類 filters（給有自己 LIFF app 的外掛用，如 voice-hub）
+        add_filter('line_hub/liff/verify_endpoint', [self::class, 'filter_liff_verify_endpoint'], 10, 1);
+        add_filter('line_hub/liff/verify_nonce',    [self::class, 'filter_liff_verify_nonce'],    10, 1);
+        add_filter('line_hub/liff/sdk_url',         [self::class, 'filter_liff_sdk_url'],         10, 1);
     }
 
     /**
@@ -163,5 +174,46 @@ class IntegrationHooks {
         }
 
         return UserService::getLineUid($user_id) ?? $default;
+    }
+
+    /**
+     * Filter：LIFF Access Token 驗證端點（POST 目標）
+     *
+     * 呼叫方（自己有 LIFF app 的外掛）在自己頁面完成
+     * liff.init() + liff.login() 後，把拿到的 access token
+     * 用一般 HTML form POST 送到這個網址，即可重用 LineHub
+     * 既有的驗證/建帳/綁定流程（LiffHandler::handleVerify()）。
+     * 這個端點本身不需要瀏覽器端呼叫 liff.init()，所以不會撞到
+     * 「同一個 LIFF in-app browser session 內不能切換 LIFF ID」的平台限制。
+     *
+     * @param string $default 預設值（空字串）
+     * @return string
+     */
+    public static function filter_liff_verify_endpoint(string $default): string {
+        return home_url('/line-hub/liff/');
+    }
+
+    /**
+     * Filter：LIFF Access Token 驗證表單所需的 _wpnonce
+     *
+     * @param string $default 預設值（空字串）
+     * @return string
+     */
+    public static function filter_liff_verify_nonce(string $default): string {
+        return wp_create_nonce('line_hub_liff_verify');
+    }
+
+    /**
+     * Filter：本地 LIFF SDK 檔案網址（避免每個外掛各自 vendor 一份）
+     *
+     * @param string $default 預設值（空字串）
+     * @return string
+     */
+    public static function filter_liff_sdk_url(string $default): string {
+        if (!defined('LINE_HUB_URL')) {
+            return $default;
+        }
+
+        return LINE_HUB_URL . 'assets/js/vendor/liff-sdk-2.24.0.js';
     }
 }
